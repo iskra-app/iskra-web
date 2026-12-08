@@ -6,7 +6,13 @@
 
 `withArchive` принимает выбранные локальные файлы и ввод пользователя. WASM открывает Recovery Kit для подтверждённого Root и выдаёт временный обработчик чтения. `readSegment` проверяет SHA-256 по доверенным метаданным и аутентифицирует шифротекст. Обработчик действует на время вызова. Хост отвечает за время жизни полученного открытого текста.
 
-JavaScript на том же origin может вызывать операции с ключом, а расширения браузера могут читать открытую страницу. Поэтому отдельный origin, строгая CSP и контроль поставки кода входят в условия выпуска. Проверка отката действует относительно сохранённого checkpoint. После очистки хранилища или восстановления профиля браузера требуется вновь подтвердить Root и проверить актуальность head доверенным источником. Для отправки сообщений, активации устройств, сетевого восстановления и поиска Vault требуется отдельная интеграция.
+Модель угроз описывает ограничения браузерного хранилища, независимое подтверждение ключей и критерий включения активного устройства. [Модель угроз Iskra X Web](iskra-x-threat-model.md).
+
+## Проверка актуальности реестра
+
+После `acceptLedger` хост отдельно сверяет ключ независимого свидетеля и передаёт `enrollWitness` его публичный ключ и подтверждённый отпечаток. Отпечаток использует ту же метку, что и ключ свидетеля в карточке нативного контакта. В одной зашифрованной записи сохраняются ключ свидетеля и принятый checkpoint. После привязки продвижение записи проходит через `verifyCurrentWitness`.
+
+Хост явно передаёт функцию доставки запроса к выбранному свидетелю. WASM создаёт одноразовый nonce и проверяет подпись ответа, принадлежность к этому Root, точное соответствие вершине проверенного реестра и продолжение принятой ветки. Запрос истекает через 30 секунд. Переход на другую страницу завершает проверку. Если другая вкладка успела обновить запись, проверку повторяют с новой базовой версией. Успешный результат сохраняет вершину для последующих проверок.
 
 ## Локальная сборка и проверка
 
@@ -17,6 +23,8 @@ cargo build --manifest-path ../iskra/IskraX/Cargo.toml -p iskra-x-core \
   --target wasm32-unknown-unknown --release --locked --offline
 cargo build --manifest-path ../iskra/IskraX/Cargo.toml -p iskra-x-core \
   --example web_archive_fixture --locked --offline
+cargo build --manifest-path ../iskra/IskraX/Cargo.toml -p iskra-x-sdk \
+  --example web_witness_fixture --locked --offline
 work=$(mktemp -d)
 wasm=../iskra/IskraX/target/wasm32-unknown-unknown/release/iskra_x_core.wasm
 storage=../iskra/IskraX/bindings/wasm/account-storage.mjs
@@ -24,7 +32,9 @@ storage=../iskra/IskraX/bindings/wasm/account-storage.mjs
 node scripts/build-iskra-x-offline.mjs "$(command -v wasm-bindgen)" "$wasm" "$storage" "$work/web"
 wasm-bindgen --target nodejs --out-dir "$work/node" "$wasm"
 node scripts/test-iskra-x-archive.mjs "$work/node/iskra_x_core.js" "$storage" "$work/fixture.json"
-node scripts/test-iskra-x-browser.mjs "$work/web" "$work/fixture.json"
+witness=../iskra/IskraX/target/debug/examples/web_witness_fixture
+node scripts/test-iskra-x-witness.mjs "$work/node/iskra_x_core.js" "$storage" "$witness"
+node scripts/test-iskra-x-browser.mjs "$work/web" "$work/fixture.json" "$witness"
 ```
 
-Первый тест использует собранный WASM, WebCrypto и `fake-indexeddb`. Второй использует настоящий IndexedDB в Chromium под строгой CSP и перехватывает все запросы. Для уже установленной версии Chromium можно задать `PW_CHROMIUM_PATH`. Синтетическая запись в обоих тестах создаётся нативным ядром Rust.
+Прогоны Node используют собранный WASM, WebCrypto и `fake-indexeddb`. Chromium использует настоящий IndexedDB и строгую CSP. Браузерный сценарий перехватывает запросы и передаёт запрос свидетелю на локальный процесс Rust через stdin. Ответ подписывает независимый тестовый ключ, который хранится в SQLCipher. Для уже установленной версии Chromium можно задать `PW_CHROMIUM_PATH`.
