@@ -10,6 +10,7 @@ export interface SnapshotStorageFactory {
 
 interface WasmArchive {
   read_segment(bytes: Uint8Array, hash: Uint8Array): Uint8Array;
+  preview_vault_file(bytes: Uint8Array, revision: bigint, hash: Uint8Array): Uint8Array;
   free(): void;
 }
 
@@ -32,6 +33,19 @@ export interface ArchiveCore {
 
 export interface ArchiveReader {
   readSegment(sealed: Uint8Array, expectedDigest: Uint8Array): Uint8Array;
+  /** Supply a local file and its independently saved checkpoint. */
+  previewVaultFile(file: Blob, trusted: Readonly<VaultCheckpoint>): Promise<VaultPreview>;
+}
+
+export interface VaultCheckpoint {
+  revision: bigint;
+  hash: string;
+}
+
+export interface VaultPreview {
+  total: number;
+  missing: number;
+  messages: Array<{ id: string; text: string; truncated: boolean }>;
 }
 
 export const offlineAccountDatabase = 'iskra-x-offline-v1';
@@ -53,6 +67,20 @@ function bounded(bytes: Uint8Array, limit: number): void {
 
 function equal(left: Uint8Array, right: Uint8Array): boolean {
   return left.length === right.length && left.every((byte, index) => byte === right[index]);
+}
+
+function decodeVaultPreview(encoded: Uint8Array): VaultPreview {
+  const { total, missing, messages } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(encoded)) as {
+    total: number;
+    missing: number;
+    messages: Array<{ id: number[]; text: string; truncated: boolean }>;
+  };
+  return {
+    total, missing,
+    messages: messages.map(({ id, text, truncated }) => ({
+      id: id.map((byte) => byte.toString(16).padStart(2, '0')).join(''), text, truncated,
+    })),
+  };
 }
 
 function clockSeconds(): bigint {
@@ -201,14 +229,38 @@ export class OfflineWorkspace {
       privatePassword.fill(0);
       privateCode.fill(0);
     }
+    const requireReader = () => {
+      this.#requireOpen();
+      if (!reader) throw new DOMException('The archive is closed', 'InvalidStateError');
+      return reader;
+    };
     try {
       return await use({
         readSegment: (sealed, expectedDigest) => {
-          this.#requireOpen();
-          if (!reader) throw new DOMException('The archive is closed', 'InvalidStateError');
+          const current = requireReader();
           bounded(sealed, maximumWireBytes);
           bounded(expectedDigest, 32);
-          return reader.read_segment(sealed, expectedDigest);
+          return current.read_segment(sealed, expectedDigest);
+        },
+        previewVaultFile: async (file, trusted) => {
+          requireReader();
+          if (!(file instanceof Blob) || file.size === 0 || file.size > maximumWireBytes) {
+            throw new TypeError('Invalid Iskra X input size');
+          }
+          const { revision, hash } = trusted;
+          if (typeof revision !== 'bigint' || revision < 1n || revision > 4096n) {
+            throw new TypeError('Invalid Vault checkpoint revision');
+          }
+          const expected = verifiedFingerprint(hash);
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const current = requireReader();
+          bounded(bytes, maximumWireBytes);
+          const encoded = current.preview_vault_file(bytes, revision, expected);
+          try {
+            return decodeVaultPreview(encoded);
+          } finally {
+            encoded.fill(0);
+          }
         },
       });
     } finally {

@@ -18,7 +18,9 @@ let witness;
 try {
   if (witnessExecutable) witness = await openWitnessFixture(witnessExecutable);
   const context = await browser.newContext({ serviceWorkers: 'block' });
+  let requests = 0;
   await context.route('**/*', async (route) => {
+    requests++;
     const url = new URL(route.request().url());
     if (url.origin !== origin || url.search) return route.abort();
     if (witness && url.pathname === '/iskra-x/live-head' && route.request().method() === 'POST') {
@@ -53,22 +55,53 @@ try {
     workspace.close();
   }, fixture);
   await page.reload();
+  await page.evaluate(async () => {
+    const { activateOfflineWorkspace } = await import('/index.mjs');
+    (await activateOfflineWorkspace()).close();
+  });
+  const requestsBeforePreview = requests;
+  await context.setOffline(true);
   const restored = await page.evaluate(async (fixture) => {
     const { activateOfflineWorkspace } = await import('/index.mjs');
     const workspace = await activateOfflineWorkspace();
     const confirmedRoot = fixture.root.map((byte) => byte.toString(16).padStart(2, '0')).join('');
     const encode = (text) => new TextEncoder().encode(text);
+    const trusted = {
+      revision: BigInt(fixture.portable.head.revision),
+      hash: fixture.portable.head.hash.map((byte) => byte.toString(16).padStart(2, '0')).join(''),
+    };
+    const file = (bytes) => new File([Uint8Array.from(bytes)], 'Synthetic.iskravault');
     try {
       return await workspace.withArchive(
         confirmedRoot, Uint8Array.from(fixture.kit), encode(fixture.password), encode(fixture.code),
-        (archive) => new TextDecoder().decode(archive.readSegment(Uint8Array.from(fixture.segment), Uint8Array.from(fixture.segmentHash))),
+        async (archive) => {
+          const plaintext = new TextDecoder().decode(archive.readSegment(Uint8Array.from(fixture.segment), Uint8Array.from(fixture.segmentHash)));
+          const preview = await archive.previewVaultFile(file(fixture.portable.bytes), trusted);
+          const partial = await archive.previewVaultFile(file(fixture.portable.partial), trusted);
+          let previousRefused = false;
+          try {
+            await archive.previewVaultFile(file(fixture.portable.previous), trusted);
+          } catch (error) {
+            if (error !== 'authority_refused') throw error;
+            previousRefused = true;
+          }
+          return { plaintext, preview, partial, previousRefused };
+        },
       );
     } finally {
       workspace.close();
     }
   }, fixture);
-  assert.equal(restored, fixture.plaintext);
-  console.log(`Chromium ${browser.version()} passed isolated Iskra X archive and real IndexedDB reopen under CSP`);
+  assert.equal(restored.plaintext, fixture.plaintext);
+  assert.equal(restored.preview.total, 52);
+  assert.equal(restored.preview.missing, 0);
+  assert.equal(restored.preview.messages.length, 50);
+  assert.deepEqual(restored.preview.messages[1], { id: '03'.repeat(32), text: 'verified portable text', truncated: false });
+  assert.deepEqual(restored.partial, { total: 0, missing: 1, messages: [] });
+  assert.equal(restored.previousRefused, true);
+  assert.equal(requests, requestsBeforePreview);
+  console.log(`Chromium ${browser.version()} passed isolated Iskra X archive, offline portable Vault preview and real IndexedDB reopen under CSP`);
+  await context.setOffline(false);
   if (witness) {
     await page.evaluate(async (data) => {
       const { activateOfflineWorkspace } = await import('/index.mjs');
