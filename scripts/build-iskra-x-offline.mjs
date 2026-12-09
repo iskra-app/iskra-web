@@ -4,9 +4,11 @@ import { copyFile, mkdir } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const [bindingTool, compiledWasm, accountStorage, destination] = process.argv.slice(2);
+const [bindingTool, compiledWasm, accountStorage, destination, optional] = process.argv.slice(2);
 assert.ok(bindingTool && compiledWasm && accountStorage && destination,
   'Pass wasm-bindgen, the compiled core WASM, account-storage.mjs and a new output directory');
+assert.ok(optional === undefined || optional === '--pairing-lab', 'Unknown offline build option');
+const pairingLab = optional === '--pairing-lab';
 
 const project = dirname(dirname(fileURLToPath(import.meta.url)));
 const output = resolve(destination);
@@ -31,7 +33,12 @@ run(process.execPath, [
   'node_modules/typescript/bin/tsc', '--ignoreConfig', '--strict', '--noUncheckedIndexedAccess',
   '--target', 'es2022', '--module', 'esnext', '--moduleResolution', 'bundler',
   '--lib', 'es2023,dom', '--declaration', '--outDir', output, 'src/iskra-x/workspace.ts',
+  ...(pairingLab ? ['src/iskra-x/pairing-lab.ts'] : []),
 ]);
 await copyFile(resolve(accountStorage), join(output, 'account-storage.mjs'));
 await copyFile(join(project, 'src/iskra-x/entry.d.mts'), join(output, 'index.d.mts'));
 await copyFile(join(project, 'src/iskra-x/entry.mjs'), join(output, 'index.mjs'));
+if (pairingLab) {
+  await copyFile(join(project, 'src/iskra-x/pairing-entry.mjs'), join(output, 'pairing-lab.mjs'));
+  await copyFile(join(project, 'src/iskra-x/pairing-entry.d.mts'), join(output, 'pairing-lab.d.mts'));
+}

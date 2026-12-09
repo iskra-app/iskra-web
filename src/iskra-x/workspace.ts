@@ -34,7 +34,7 @@ export interface ArchiveReader {
   readSegment(sealed: Uint8Array, expectedDigest: Uint8Array): Uint8Array;
 }
 
-const database = 'iskra-x-offline-v1';
+export const offlineAccountDatabase = 'iskra-x-offline-v1';
 const maximumWireBytes = 8 * 1024 * 1024;
 const witnessDeadlineMs = 30_000;
 
@@ -75,7 +75,7 @@ export class OfflineWorkspace {
   }
 
   static async open(core: ArchiveCore, storage: SnapshotStorageFactory): Promise<OfflineWorkspace> {
-    return new OfflineWorkspace(core, await storage.open(database));
+    return new OfflineWorkspace(core, await storage.open(offlineAccountDatabase));
   }
 
   #requireOpen(): void {
