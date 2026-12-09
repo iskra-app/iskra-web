@@ -7,8 +7,9 @@ import { fileURLToPath } from 'node:url';
 const [bindingTool, compiledWasm, accountStorage, destination, optional] = process.argv.slice(2);
 assert.ok(bindingTool && compiledWasm && accountStorage && destination,
   'Pass wasm-bindgen, the compiled core WASM, account-storage.mjs and a new output directory');
-assert.ok(optional === undefined || optional === '--pairing-lab', 'Unknown offline build option');
+assert.ok(optional === undefined || ['--pairing-lab', '--archive-screen'].includes(optional), 'Unknown offline build option');
 const pairingLab = optional === '--pairing-lab';
+const archiveScreen = optional === '--archive-screen';
 
 const project = dirname(dirname(fileURLToPath(import.meta.url)));
 const output = resolve(destination);
@@ -41,4 +42,12 @@ await copyFile(join(project, 'src/iskra-x/entry.mjs'), join(output, 'index.mjs')
 if (pairingLab) {
   await copyFile(join(project, 'src/iskra-x/pairing-entry.mjs'), join(output, 'pairing-lab.mjs'));
   await copyFile(join(project, 'src/iskra-x/pairing-entry.d.mts'), join(output, 'pairing-lab.d.mts'));
+}
+if (archiveScreen) {
+  await Promise.all([
+    copyFile(join(project, 'src/iskra-x/archive-screen.html'), join(output, 'index.html')),
+    copyFile(join(project, 'src/iskra-x/archive-screen.mjs'), join(output, 'archive-screen.mjs')),
+    copyFile(join(project, 'src/iskra-x/archive-screen.css'), join(output, 'archive-screen.css')),
+    copyFile(join(project, 'src/design/tokens.css'), join(output, 'tokens.css')),
+  ]);
 }

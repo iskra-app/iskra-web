@@ -49,7 +49,8 @@ export interface VaultPreview {
 }
 
 export const offlineAccountDatabase = 'iskra-x-offline-v1';
-const maximumWireBytes = 8 * 1024 * 1024;
+export const maximumOfflineFileBytes = 8 * 1024 * 1024;
+export const maximumVaultRevision = 4096n;
 const witnessDeadlineMs = 30_000;
 
 function verifiedFingerprint(fingerprint: string): Uint8Array {
@@ -113,7 +114,7 @@ export class OfflineWorkspace {
   /** The caller confirms the first Root out of band before accepting its ledger. */
   async acceptLedger(confirmedRoot: string, ledger: Uint8Array): Promise<void> {
     this.#requireOpen();
-    bounded(ledger, maximumWireBytes);
+    bounded(ledger, maximumOfflineFileBytes);
     const root = verifiedFingerprint(confirmedRoot);
     const input = ledger.slice();
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -151,7 +152,7 @@ export class OfflineWorkspace {
   ): Promise<void> {
     this.#requireOpen();
     const root = verifiedFingerprint(confirmedRoot);
-    bounded(ledger, maximumWireBytes);
+    bounded(ledger, maximumOfflineFileBytes);
     const input = ledger.slice();
     const before = await this.#storage.load(confirmedRoot);
     this.#requireOpen();
@@ -215,7 +216,7 @@ export class OfflineWorkspace {
   ): Promise<T> {
     this.#requireOpen();
     const root = verifiedFingerprint(confirmedRoot);
-    bounded(kit, maximumWireBytes);
+    bounded(kit, maximumOfflineFileBytes);
     bounded(password, 1024);
     bounded(code, 80);
     const privatePassword = password.slice();
@@ -238,23 +239,23 @@ export class OfflineWorkspace {
       return await use({
         readSegment: (sealed, expectedDigest) => {
           const current = requireReader();
-          bounded(sealed, maximumWireBytes);
+          bounded(sealed, maximumOfflineFileBytes);
           bounded(expectedDigest, 32);
           return current.read_segment(sealed, expectedDigest);
         },
         previewVaultFile: async (file, trusted) => {
           requireReader();
-          if (!(file instanceof Blob) || file.size === 0 || file.size > maximumWireBytes) {
+          if (!(file instanceof Blob) || file.size === 0 || file.size > maximumOfflineFileBytes) {
             throw new TypeError('Invalid Iskra X input size');
           }
           const { revision, hash } = trusted;
-          if (typeof revision !== 'bigint' || revision < 1n || revision > 4096n) {
+          if (typeof revision !== 'bigint' || revision < 1n || revision > maximumVaultRevision) {
             throw new TypeError('Invalid Vault checkpoint revision');
           }
           const expected = verifiedFingerprint(hash);
           const bytes = new Uint8Array(await file.arrayBuffer());
           const current = requireReader();
-          bounded(bytes, maximumWireBytes);
+          bounded(bytes, maximumOfflineFileBytes);
           const encoded = current.preview_vault_file(bytes, revision, expected);
           try {
             return decodeVaultPreview(encoded);

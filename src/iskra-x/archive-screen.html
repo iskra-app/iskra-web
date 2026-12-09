@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+    <meta name="referrer" content="no-referrer">
+    <title>Архив Iskra X</title>
+    <link rel="stylesheet" href="./archive-screen.css">
+    <script type="module" src="./archive-screen.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Архив Iskra X</h1>
+        <button id="lock" type="button" class="quiet" disabled>Закрыть архив</button>
+      </header>
+      <p class="secondary intro">Просмотр зашифрованного файла на этом устройстве.</p>
+      <noscript><p>Для чтения архива нужен JavaScript.</p></noscript>
+      <p id="status" role="status" aria-atomic="true">Подготовка локального чтения…</p>
+      <button id="restart" type="button" hidden>Начать заново</button>
+      <div class="layout">
+        <form id="trust" autocomplete="off" method="post" hidden>
+          <fieldset id="trust-fields" disabled>
+            <legend>Подтвердите аккаунт</legend>
+            <label for="root">Отпечаток Root</label>
+            <input id="root" type="text" spellcheck="false" autocapitalize="none" maxlength="64" required aria-describedby="root-help">
+            <p id="root-help" class="secondary">Сверьте 64 шестнадцатеричные цифры по независимому каналу.</p>
+            <label for="ledger">Подписанный реестр аккаунта</label>
+            <input id="ledger" type="file" accept=".json,application/json" required>
+            <button type="submit">Подтвердить Root и реестр</button>
+          </fieldset>
+        </form>
+        <form id="unlock" autocomplete="off" method="post" hidden>
+          <fieldset id="unlock-fields" disabled>
+            <legend>Откройте архив</legend>
+            <label for="kit">Файл Recovery Kit</label>
+            <input id="kit" type="file" accept=".iskra,application/octet-stream" required>
+            <label for="password">Пароль Recovery Kit</label>
+            <input id="password" type="password" maxlength="1024" required>
+            <label for="code">Код восстановления</label>
+            <input id="code" type="password" maxlength="80" required>
+            <label for="vault">Файл архива</label>
+            <input id="vault" type="file" accept=".iskravault,application/octet-stream" required>
+            <p id="checkpoint-help" class="secondary">Возьмите ревизию и хеш из контрольной точки, сохранённой отдельно от файла.</p>
+            <label for="revision">Ревизия архива</label>
+            <input id="revision" type="text" inputmode="numeric" maxlength="4" required aria-describedby="checkpoint-help">
+            <label for="hash">Хеш архива</label>
+            <input id="hash" type="text" spellcheck="false" autocapitalize="none" maxlength="64" required aria-describedby="checkpoint-help">
+            <button type="submit">Проверить и открыть</button>
+          </fieldset>
+        </form>
+        <section id="preview" aria-labelledby="preview-title" hidden>
+          <h2 id="preview-title" tabindex="-1">Предпросмотр архива</h2>
+          <p id="coverage" class="secondary"></p>
+          <ul id="messages"></ul>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
