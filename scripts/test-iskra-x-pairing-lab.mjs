@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 
-const [output, fixturePath] = process.argv.slice(2);
-assert.ok(output && fixturePath, 'Pass the local pairing lab build and synthetic archive fixture');
+const [output, fixturePath, nativeFixture] = process.argv.slice(2);
+assert.ok(output && fixturePath && nativeFixture, 'Pass the pairing lab build, synthetic archive and native fixture binary');
 const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
 const root = Buffer.from(fixture.root).toString('hex');
 const origin = 'http://127.0.0.1';
@@ -223,6 +224,23 @@ try {
   assert.ok(publicOffer.body.key_package.length > 1000);
   assert.equal(publicOffer.body.device.role, 'member');
   assert.equal(claimed.filter((result) => result.error === 'InvalidStateError').length, 1);
+
+  const checkNative = (offer, root, now) => {
+    const result = spawnSync(nativeFixture, ['--verify-pairing-offer'], {
+      input: JSON.stringify({ offer, root, now }),
+      timeout: 10_000,
+    });
+    assert.ifError(result.error);
+    return result.status;
+  };
+  const claimsAt = publicOffer.body.issued;
+  assert.equal(checkNative(publicOffer, fixture.root, claimsAt), 0);
+  const otherRoot = fixture.root.map((byte, index) => index === 0 ? byte ^ 1 : byte);
+  assert.equal(checkNative(publicOffer, otherRoot, claimsAt), 1);
+  const renamed = structuredClone(publicOffer);
+  renamed.body.device.label = 'Changed after signing';
+  assert.equal(checkNative(renamed, fixture.root, claimsAt), 1);
+  assert.equal(checkNative(publicOffer, fixture.root, Number(winner.expiresAt)), 1);
 
   await first.reload();
   const afterClaim = await first.evaluate(async ({ root, claimed }) => {

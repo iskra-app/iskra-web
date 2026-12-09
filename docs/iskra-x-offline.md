@@ -70,5 +70,8 @@ node scripts/test-iskra-x-browser.mjs "$work/archive-screen" "$work/fixture.json
 
 ```sh
 node scripts/build-iskra-x-offline.mjs "$(command -v wasm-bindgen)" "$wasm" "$storage" "$work/pairing" --pairing-lab
-node scripts/test-iskra-x-pairing-lab.mjs "$work/pairing" "$work/fixture.json"
+node scripts/test-iskra-x-pairing-lab.mjs "$work/pairing" "$work/fixture.json" \
+  ../iskra/IskraX/target/debug/examples/web_archive_fixture
 ```
+
+Предложение, полученное в Chromium после одноразового расходования записи IndexedDB, проверяет и нативное ядро Rust. Оно принимает исходный подписанный пакет, отклоняет чужой Root, изменённое имя устройства и просроченное предложение.
