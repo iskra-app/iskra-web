@@ -50,7 +50,8 @@ const keys = {
   highContrast: 'accessibility.highContrast',
   listWidth: 'layout.listWidth',
   listCollapsed: 'layout.listCollapsed',
-  faces: 'appearance.faces',
+  // При обновлении начинаем со смешанного режима, потом сохраняем выбор пользователя.
+  faces: 'appearance.faces.v2',
   font: 'appearance.font',
   language: 'language',
   recentEmoji: 'reactions.recent',
