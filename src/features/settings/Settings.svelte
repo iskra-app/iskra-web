@@ -58,16 +58,24 @@
   });
 
   /** Строки списка — в порядке нативной Искры; профиль — карточкой над ними. */
-  const rows: Array<{ section: SettingsSection; icon: IconName }> = [
-    { section: 'appearance', icon: 'appearance' },
-    { section: 'reactions', icon: 'reaction' },
-    { section: 'chats', icon: 'chats' },
-    { section: 'folders', icon: 'folder' },
-    { section: 'notifications', icon: 'bell' },
-    { section: 'security', icon: 'shield' },
-    { section: 'media', icon: 'photo' },
-    { section: 'storage', icon: 'storage' },
-    { section: 'about', icon: 'info' },
+  const groups: Array<Array<{ section: SettingsSection; icon: IconName }>> = [
+    [
+      { section: 'appearance', icon: 'appearance' },
+      { section: 'reactions', icon: 'reaction' },
+    ],
+    [
+      { section: 'chats', icon: 'chats' },
+      { section: 'folders', icon: 'folder' },
+      { section: 'notifications', icon: 'bell' },
+    ],
+    [
+      { section: 'security', icon: 'shield' },
+      { section: 'media', icon: 'photo' },
+      { section: 'storage', icon: 'storage' },
+    ],
+    [
+      { section: 'about', icon: 'info' },
+    ],
   ];
   const hrefOf = (target: SettingsSection) => formatRoute({ name: 'settings', section: target });
 
@@ -348,17 +356,19 @@
       onclose={() => (showingCode = false)}
     />
     <nav aria-label={t('settings.title')}>
-      <ul class="rows">
-        {#each rows as row (row.section)}
-          <li>
-            <a href={hrefOf(row.section)}>
-              <span class="row-icon"><Icon name={row.icon} /></span>
-              <span class="row-label">{t(settingsTitles[row.section])}</span>
-              <span class="chevron"><Icon name="forward" /></span>
-            </a>
-          </li>
-        {/each}
-      </ul>
+      {#each groups as rows}
+        <ul class="rows">
+          {#each rows as row (row.section)}
+            <li>
+              <a href={hrefOf(row.section)}>
+                <span class="row-icon"><Icon name={row.icon} /></span>
+                <span class="row-label">{t(settingsTitles[row.section])}</span>
+                <span class="chevron"><Icon name="forward" /></span>
+              </a>
+            </li>
+          {/each}
+        </ul>
+      {/each}
     </nav>
     <PlainButton danger onclick={() => (confirmingSignOut = true)}>{t('account.signOut')}</PlainButton>
   {:else if section === 'profile'}
@@ -964,6 +974,9 @@
     padding: 0;
     list-style: none;
     overflow: hidden;
+  }
+  .rows + .rows {
+    margin-block-start: var(--space-roomy);
   }
   .rows a,
   .row-button {

@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+  import { colorScheme } from '../features/app/colorScheme.svelte.ts';
   import { creatureUri, initialsOf } from './faces';
 
   interface Props {
@@ -31,7 +32,7 @@
 
 <span class="avatar" class:square={shape === 'square'} class:plate={!creature} aria-hidden="true">
   {#if creature && seed}
-    <img src={creatureUri(seed)} alt="" draggable="false" />
+    <img src={creatureUri(seed, !colorScheme.light)} alt="" draggable="false" />
   {:else if photo}
     <img class="photo" src={photo} alt="" draggable="false" />
   {:else}
@@ -55,7 +56,6 @@
     /* Пространство — скруглённый квадрат: отличается от чата раньше, чем прочитано имя. */
     border-radius: 28%;
   }
-  /* Под существом подложки нет: оно рисует своё тело само и стоит прямо на фоне. */
   .plate {
     background: var(--color-incoming-bubble);
   }

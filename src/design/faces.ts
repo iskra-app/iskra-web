@@ -11,73 +11,6 @@
  */
 import { blobatar } from 'blobatar';
 
-/**
- * Насколько существо увеличено в своём квадрате — как `BlobatarView.fill` нативной Искры:
- * тело blobatar — около трёх четвертей коробки, и без увеличения в круге аватара остаётся
- * пятнышко. Не больше 1.16 и не больше, чем помещается: край фигуры не должен уйти за рамку.
- */
-export const CREATURE_FILL = 1.16;
-
-/**
- * Габариты фигуры в её коробке 100×100 — по всем точкам путей, включая контрольные, и по
- * кругам. Ровно так считает `CGPath.boundingBox` в нативной Искре, поэтому и увеличение
- * выходит то же самое.
- */
-export function creatureBounds(markup: string): { minX: number; minY: number; maxX: number; maxY: number } | null {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  const add = (x: number, y: number) => {
-    minX = Math.min(minX, x);
-    minY = Math.min(minY, y);
-    maxX = Math.max(maxX, x);
-    maxY = Math.max(maxY, y);
-  };
-
-  for (const [, cx, cy, r] of markup.matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([-\d.]+)"/g)) {
-    const x = Number(cx);
-    const y = Number(cy);
-    const radius = Number(r);
-    add(x - radius, y - radius);
-    add(x + radius, y + radius);
-  }
-
-  for (const [, d] of markup.matchAll(/ d="([^"]+)"/g)) {
-    let x = 0;
-    let y = 0;
-    for (const [, command, args] of d!.matchAll(/([MLCQHVZ])([^MLCQHVZ]*)/g)) {
-      const n = args!.trim() ? args!.trim().split(/[\s,]+/).map(Number) : [];
-      switch (command) {
-        case 'H':
-          for (const v of n) add((x = v), y);
-          break;
-        case 'V':
-          for (const v of n) add(x, (y = v));
-          break;
-        case 'Z':
-          break;
-        default:
-          for (let i = 0; i + 1 < n.length; i += 2) {
-            x = n[i]!;
-            y = n[i + 1]!;
-            add(x, y);
-          }
-      }
-    }
-  }
-  return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null;
-}
-
-/** `magnification(upTo:)` нативной Искры: до какого размера можно вырастить фигуру из центра. */
-export function magnification(markup: string, ceiling = CREATURE_FILL): number {
-  const box = creatureBounds(markup);
-  if (!box) return 1;
-  const reach = Math.max(50 - box.minX, 50 - box.minY, box.maxX - 50, box.maxY - 50);
-  if (reach <= 0) return 1;
-  return Math.min(ceiling, 50 / reach);
-}
-
 const cache = new Map<string, string>();
 const CACHE_LIMIT = 512;
 
@@ -86,21 +19,37 @@ const CACHE_LIMIT = 512;
  * через `viewBox`, из центра. SVG в `<img>` — изолированный документ: ни скрипта, ни
  * запроса наружу, ни прохода через Trusted Types.
  */
-export function creatureUri(seed: string): string {
-  const hit = cache.get(seed);
+export function creatureUri(seed: string, dark = false): string {
+  const key = (dark ? "dark:" : "light:") + seed;
+  const hit = cache.get(key);
   if (hit) return hit;
   const markup = blobatar(seed);
-  const m = magnification(markup);
-  const side = 100 / m;
-  const origin = 50 - side / 2;
-  const grown = markup.replace('viewBox="0 0 100 100"', `viewBox="${round(origin)} ${round(origin)} ${round(side)} ${round(side)}"`);
-  const uri = `data:image/svg+xml,${encodeURIComponent(grown)}`;
-  cache.set(seed, uri);
+  // The pinned generator emits the body and eyes as two fill groups.
+  const groups = /<g fill="(#[0-9a-f]{6})">(.+?)<\/g><g fill="#[0-9a-f]{6}">(.+?)<\/g>/.exec(markup);
+  if (!groups) throw new Error('Unexpected blobatar groups');
+  const [, color, body, eyes] = groups;
+  const weight = dark ? 0.31 : 0.24;
+  const base = dark ? 0 : 255;
+  const channels = color!.slice(1).match(/../g)!;
+  const plate = channels.map(hex => Math.round(parseInt(hex, 16) * weight + base * (1 - weight)));
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+    <defs>
+      <clipPath id="circle"><circle cx="50" cy="50" r="50"/></clipPath>
+      <mask id="face" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+        <rect width="100" height="100" fill="white"/><g fill="black">${eyes}</g>
+      </mask>
+    </defs>
+    <g clip-path="url(#circle)">
+      <circle fill="rgb(${plate.join(' ')})" cx="50" cy="50" r="50"/>
+      <g transform="translate(-5 -5) scale(1.1)" fill="${color}" mask="url(#face)">${body}</g>
+    </g>
+  </svg>`;
+  const uri = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  cache.set(key, uri);
   if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
   return uri;
 }
-
-const round = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
  * Инициалы — как в нативной Искре: первые буквы двух слов, начинающихся с буквы или цифры.

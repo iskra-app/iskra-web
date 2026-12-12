@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { blobatar, _layout, VERSION } from 'blobatar';
-import { creatureUri, initialsOf, magnification } from '../../src/design/faces';
+import { creatureUri, initialsOf } from '../../src/design/faces';
 
 /**
  * blobatar — это лицо человека. Тот же сид — то же существо здесь, в нативной Искре и
@@ -89,12 +89,12 @@ describe('blobatar — то же лицо, что в нативной Искре
 });
 
 describe('лицо в аватаре', () => {
-  it('увеличение — до 1.16, из центра, фигура не уходит за рамку', () => {
-    for (const seed of seeds.slice(0, 200)) {
-      const m = magnification(blobatar(seed));
-      expect(m).toBeGreaterThanOrEqual(1);
-      expect(m).toBeLessThanOrEqual(1.16);
-    }
+  it('обе темы вырезают те же глаза и меняют только цвет подложки', () => {
+    const light = decodeURIComponent(creatureUri('spark'));
+    const dark = decodeURIComponent(creatureUri('spark', true));
+    expect(light).toContain('mask="url(#face)"');
+    expect(light).toContain('rgb(250 227 216)');
+    expect(dark).toBe(light.replace('rgb(250 227 216)', 'rgb(73 43 28)'));
   });
 
   it('data-URI, без запросов наружу', () => {

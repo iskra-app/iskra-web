@@ -14,7 +14,7 @@ import { i18n, locales, preferredLocale, type Locale } from '../../i18n/index.sv
 export const accents = ['blue', 'red', 'orange', 'yellow', 'green', 'cyan', 'violet', 'mono'] as const;
 export type Accent = (typeof accents)[number];
 export type Appearance = 'system' | 'light' | 'dark';
-/** Лица без фото — `FaceMode` нативной Искры; по умолчанию инициалы, как там (`blobatarByDefault`). */
+/** Лица без фото — `FaceMode` нативной Искры; по умолчанию мордочки, как там (`blobatarByDefault`). */
 export const faceModes = ['creatures', 'initials', 'creaturesAlways'] as const;
 export type FaceMode = (typeof faceModes)[number];
 /** Шрифт: Inter из своих файлов (по умолчанию) или системный. */
@@ -123,7 +123,7 @@ class Preferences {
   highContrast = $state(read(keys.highContrast) === 'true');
   listCollapsed = $state(read(keys.listCollapsed) === 'true');
   listWidth = $state<number>(clampListWidth(Number(read(keys.listWidth) ?? LIST_IDEAL)));
-  faces = $state<FaceMode>(oneOf(read(keys.faces), faceModes, 'initials'));
+  faces = $state<FaceMode>(oneOf(read(keys.faces), faceModes, 'creatures'));
   font = $state<Font>(oneOf(read(keys.font), fonts, 'inter'));
   language = $state<LanguageChoice>(oneOf(read(keys.language), ['system', ...locales], 'system'));
   layout = $state<MessageLayout>(oneOf(read(keys.layout), layouts, 'bubbles'));

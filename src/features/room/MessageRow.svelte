@@ -6,7 +6,7 @@
   имя, у последней — лицо; в личном чате ни того, ни другого: и так понятно, кто говорит.
 
   Реакции (`BubbleReactions` нативной) — кружки на нижнем углу пузыря: у чужого справа, у своего
-  слева; эмодзи наклонены. В компактном виде пузыря нет — там плоские пилюли под строкой.
+  слева. В компактном виде пузыря нет — там плоские пилюли под строкой.
 
   Компактный вид (`CompactMessageRow` нативной Искры) — те же строки без пузырей и без
   сторон: своё выглядит как чужое, и имя над серией — единственное, что говорит, кто
@@ -22,7 +22,6 @@
   import Icon from '../../design/Icon.svelte';
   import Avatar from '../../design/Avatar.svelte';
   import { reactionLeaves, reactionPops, reactionSlides } from '../../design/motion';
-  import { reactionTilt } from '../../design/reactionTilt';
   import { clock } from '../../design/time';
   import { viewport } from '../../design/viewport.svelte.ts';
   import type { Message } from '../../core/timeline/message';
@@ -174,7 +173,7 @@
           onclick={() => actions.react(message, reaction.key)}
           oncontextmenu={(event) => reactionMenu(event, reaction.key)}
           use:longPress={() => showReactors(reaction.key)}
-          ><span class="emoji" style:--tilt="{reactionTilt(message.key + reaction.key)}deg">{reaction.key}</span>{#if reaction.count > 1}<span class="count">{reaction.count}</span>{/if}</button
+          ><span class="emoji">{reaction.key}</span>{#if reaction.count > 1}<span class="count">{reaction.count}</span>{/if}</button
         >
       </li>
     {/each}
@@ -637,9 +636,6 @@
   /* Своя — то же стекло, на тон тяжелее. */
   .reactions.corner button.mine {
     background-image: linear-gradient(var(--color-own-reaction-glass), var(--color-own-reaction-glass));
-  }
-  .corner .emoji {
-    rotate: var(--tilt);
   }
   .corner .count,
   .corner .mine .count {
