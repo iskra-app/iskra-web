@@ -12,7 +12,7 @@
 </script>
 
 <script lang="ts">
-  import { colorScheme } from '../features/app/colorScheme.svelte.ts';
+  import { colorScheme } from './colorScheme.svelte.ts';
   import { creatureUri, initialsOf } from './faces';
 
   interface Props {

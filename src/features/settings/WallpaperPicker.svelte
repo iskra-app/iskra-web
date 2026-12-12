@@ -10,7 +10,7 @@
   import PlainButton from '../../design/PlainButton.svelte';
   import { t, type TextKey } from '../../i18n/index.svelte.ts';
   import { MAX_DIMMING, preferences, wallpapers, type Wallpaper } from '../app/preferences.svelte.ts';
-  import { colorScheme } from '../app/colorScheme.svelte.ts';
+  import { colorScheme } from '../../design/colorScheme.svelte.ts';
   import { wallpaperPhoto } from '../app/wallpaperPhoto.svelte.ts';
 
   let { labelledby }: { labelledby: string } = $props();

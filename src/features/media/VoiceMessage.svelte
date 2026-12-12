@@ -18,7 +18,7 @@
   import { duration as formatDuration } from '../../design/time';
   import { t } from '../../i18n/index.svelte.ts';
   import { claimSpeaker, releaseSpeaker } from './speaker';
-  import { colorScheme } from '../app/colorScheme.svelte.ts';
+  import { colorScheme } from '../../design/colorScheme.svelte.ts';
   import { preferences } from '../app/preferences.svelte.ts';
 
   interface Props {

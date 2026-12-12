@@ -356,7 +356,7 @@
       onclose={() => (showingCode = false)}
     />
     <nav aria-label={t('settings.title')}>
-      {#each groups as rows}
+      {#each groups as rows (rows)}
         <ul class="rows">
           {#each rows as row (row.section)}
             <li>

@@ -1,3 +1,4 @@
+import { colorScheme } from '../../design/colorScheme.svelte.ts';
 /**
  * Настройки этого устройства — `localStorage`.
  *
@@ -208,6 +209,7 @@ class Preferences {
         else delete root.dataset.tint;
         if (this.font === 'inter') delete root.dataset.font;
         else root.dataset.font = this.font;
+        colorScheme.appearance = this.appearance;
         if (this.appearance === 'system') delete root.dataset.theme;
         else root.dataset.theme = this.appearance;
       });
