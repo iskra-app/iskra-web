@@ -1,6 +1,6 @@
 <!--
   Лицо чата. У группы без своей картинки — «гроздь» лиц собеседников и своё, как
-  `FaceCluster` нативной Искры: до двух других и я. Места и доли — оттуда же.
+  `FaceCluster` нативной Искры: до четырёх других и я. Места и доли — оттуда же.
 -->
 <script lang="ts">
   import Avatar, { type FaceMode } from './Avatar.svelte';
@@ -23,33 +23,28 @@
   }
   let { name, seed, photo, faces = [], me, shape = 'circle', mode = 'creatures' }: Props = $props();
 
-  const cluster = $derived.by(() => {
-    if (mode === 'initials' || shape === 'square' || !me || faces.length === 0) return null;
-    if (photo && mode !== 'creaturesAlways') return null;
-    return [...faces.slice(0, 2), me];
-  });
-
-  /** (x, y, доля) в долях круга — ровно как в нативной Искре. */
-  const places = $derived(
-    cluster?.length === 2
-      ? [[0.31, 0.33, 0.72], [0.69, 0.67, 0.72]]
-      : [[0.5, 0.26, 0.64], [0.26, 0.73, 0.64], [0.74, 0.73, 0.64]],
-  );
+  const cluster = $derived(me && !photo && shape === 'circle' ? [...faces.filter(face => face.seed !== me.seed).slice(0, 4), me] : []);
+  const places = [
+    [[0.5, 0.5]],
+    [[0.34, 0.39], [0.66, 0.61]],
+    [[0.5, 0.31], [0.31, 0.62], [0.69, 0.62]],
+    [[0.32, 0.32], [0.68, 0.32], [0.32, 0.68], [0.68, 0.68]],
+    [[0.35, 0.28], [0.65, 0.28], [0.24, 0.55], [0.76, 0.55], [0.5, 0.71]],
+  ];
+  const sizes = [0.65, 0.55, 0.49, 0.44, 0.38];
 </script>
 
-{#if cluster}
+{#if cluster.length}
   <span class="cluster" aria-hidden="true">
     {#each cluster as face, i (face.seed)}
-      {@const [x, y, fraction] = places[i]!}
-      <!-- Существу слот просторнее, чем фото: его тело — три четверти коробки. -->
-      {@const scale = fraction! * (face.photo && mode !== 'creaturesAlways' ? 1 : 1.12)}
-      <span class="slot" style:--x={x} style:--y={y} style:--scale={scale}>
-        <Avatar name={face.name} seed={face.seed} photo={face.photo} {mode} />
+      {@const [x, y] = places[cluster.length - 1]![i]!}
+      <span class="slot" style:--x={x} style:--y={y} style:--scale={sizes[cluster.length - 1]}>
+        <Avatar name={face.name} seed={face.seed} photo={face.photo} mode="creatures" />
       </span>
     {/each}
   </span>
 {:else}
-  <Avatar {name} {seed} {photo} {shape} {mode} />
+  <Avatar {name} {seed} {photo} {shape} mode={me ? 'creatures' : mode} />
 {/if}
 
 <style>
@@ -57,16 +52,20 @@
     position: relative;
     display: inline-block;
     flex: none;
-    width: var(--size-room-avatar);
-    height: var(--size-room-avatar);
+    width: var(--avatar-size, var(--size-room-avatar));
+    height: var(--avatar-size, var(--size-room-avatar));
     border-radius: var(--radius-circle);
     overflow: hidden;
+    background: light-dark(#dedede, #3b3b3b);
   }
   .slot {
     position: absolute;
-    --avatar-size: calc(var(--size-room-avatar) * var(--scale));
-    left: calc(var(--size-room-avatar) * var(--x) - var(--avatar-size) / 2);
-    top: calc(var(--size-room-avatar) * var(--y) - var(--avatar-size) / 2);
+    width: calc(100% * var(--scale));
+    height: calc(100% * var(--scale));
+    left: calc(100% * var(--x));
+    top: calc(100% * var(--y));
+    transform: translate(-50%, -50%);
+    --avatar-size: 100%;
     display: flex;
   }
 </style>

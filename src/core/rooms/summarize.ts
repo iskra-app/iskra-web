@@ -55,7 +55,7 @@ export function summarize(room: Room, context: SummaryContext): RoomSummary | un
 
   const faces: RoomFace[] =
     kind === 'group'
-      ? others.slice(0, 2).map((m) => ({
+      ? others.slice(0, 4).map((m) => ({
           id: m.userId,
           name: displayName(m),
           ...(m.getMxcAvatarUrl() ? { avatarUrl: m.getMxcAvatarUrl()! } : {}),
