@@ -670,7 +670,7 @@ iskra-web/
     i18n/        # ru.json — первым, en.json — вторым
   public/        # манифест, иконки
   tests/         # Vitest — ядро; Playwright — сценарии
-  CLAUDE.md
+  AGENTS.md
   ROADMAP.md
 ```
 

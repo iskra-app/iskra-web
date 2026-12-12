@@ -6,7 +6,7 @@
 
 - План и решения — [`iskra-web.md`](iskra-web.md)
 - Что сделано и что дальше — [`ROADMAP.md`](ROADMAP.md)
-- Как работать с кодом — [`CLAUDE.md`](CLAUDE.md)
+- Как работать с кодом — [`AGENTS.md`](AGENTS.md)
 
 ```sh
 pnpm install

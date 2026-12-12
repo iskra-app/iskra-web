@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Iskra Web — веб-клиент Matrix (десктоп в браузере или как PWA, и Android-PWA). Одна кодовая
 база на TypeScript + Svelte 5; протокол и шифрование — `matrix-js-sdk` с Rust-крипто в WASM.
