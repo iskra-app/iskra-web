@@ -146,6 +146,7 @@ export class DemoHomeserver {
       ['GET', re(`${c}/unstable/org.matrix.msc2965/auth_issuer`), () => unrecognized()],
       ['GET', re(`${c}/v3/login`), () => this.loginFlows()],
       ['POST', re(`${c}/v3/login`), (r) => this.login(r)],
+      ['POST', re(`${c}/v3/register`), () => json(403, { errcode: 'M_FORBIDDEN', error: 'Registration is disabled' })],
       ['POST', re(`${c}/v3/logout`), () => json(200, {})],
       ['GET', re(`${c}/v3/account/whoami`), (r) => json(200, { user_id: demoUsers.alice, device_id: r.deviceId })],
       ['GET', re(`${c}/v3/capabilities`), () => this.capabilities()],

@@ -11,7 +11,7 @@
  * 4. сессия.
  */
 import type { AuthCallback } from '../auth/callback';
-import { demoAvailable, SignInError, type SignInProblem } from '../auth/server';
+import { demoAvailable, SignInError, type SignInProblem, type SignInRetry } from '../auth/server';
 import { completeSignIn } from '../auth/signIn';
 import {
   currentEnvironment,
@@ -40,7 +40,7 @@ export interface Resume {
 
 export type Phase =
   | { name: 'loading' }
-  | { name: 'signed-out'; problem?: SignInProblem; detail?: string; ended?: boolean; resume?: Resume }
+  | { name: 'signed-out'; problem?: SignInProblem; detail?: string; ended?: boolean; resume?: Resume; retry?: SignInRetry }
   | { name: 'elsewhere'; userId: string }
   | { name: 'signed-in'; session: UserSession };
 
@@ -67,16 +67,17 @@ export class AppState {
   async boot(callback: AuthCallback | null, hooks: AppHooks = {}): Promise<void> {
     this.hooks = hooks;
     if (callback) {
-      if (callback.kind === 'oauth-error') {
-        // Человек сам отказался или сервер отказал. Код ожидания всё равно забрать.
-        await completeSignIn(callback).catch(() => {});
-        this.phase = { name: 'signed-out', problem: 'ssoIncomplete' };
-        return;
-      }
       try {
         await this.finishSignIn(await completeSignIn(callback));
       } catch (error) {
-        this.phase = { name: 'signed-out', problem: problemOf(error, 'ssoIncomplete') };
+        // Только проверенный ответ своего сервера возвращает человека к выбранному сценарию.
+        const retry = error instanceof SignInError ? error.retry : undefined;
+        const cancelled = retry && callback.kind === 'oauth-error' && callback.error === 'access_denied';
+        this.phase = {
+          name: 'signed-out',
+          ...(retry ? { retry } : {}),
+          ...(cancelled ? {} : { problem: problemOf(error, 'ssoIncomplete') }),
+        };
       }
       return;
     }

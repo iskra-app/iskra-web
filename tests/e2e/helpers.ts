@@ -93,6 +93,7 @@ async function calmEntrance(page: Page): Promise<void> {
  * ни ошибки, ни «занято». Enter — такой же путь человека и не зависит от координат кнопки.
  */
 export async function submitAddress(page: Page, address: string): Promise<void> {
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
   const field = page.getByRole('textbox', { name: 'Адрес аккаунта' });
   await field.fill(address);
   // Кнопка становится активной после ввода — значит, Svelte уже видит адрес.
@@ -133,7 +134,7 @@ export async function openApp(page: Page, path = '/'): Promise<void> {
   }
 }
 
-/** До нажатия «Войти с паролем» включительно. */
+/** До отправки пароля включительно. */
 export async function enterDemoCredentials(page: Page): Promise<void> {
   await openApp(page);
   const log = recordConsole(page);
@@ -156,7 +157,7 @@ export async function enterDemoCredentials(page: Page): Promise<void> {
   await passwordDoor.click();
   await page.getByRole('textbox', { name: 'Имя пользователя' }).fill('alice');
   await page.getByLabel('Пароль').fill('password');
-  await page.getByRole('button', { name: 'Войти с паролем' }).click();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
 }
 
 async function passRecoveryStep(page: Page): Promise<string | null> {
@@ -190,7 +191,7 @@ export async function signOut(page: Page): Promise<void> {
   const dialog = page.getByRole('dialog', { name: 'Выйти из Iskra?' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Выйти' }).click();
-  await expect(page.getByRole('heading', { name: 'Где ваш аккаунт?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Создать аккаунт' })).toBeVisible();
 }
 
 /**

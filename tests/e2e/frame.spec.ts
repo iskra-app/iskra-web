@@ -26,5 +26,5 @@ test('во фрейме приложение не запускается, сам
   await expect(frame.locator('#app > *')).toHaveCount(0);
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Где ваш аккаунт?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Создать аккаунт' })).toBeVisible();
 });

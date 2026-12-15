@@ -1,7 +1,7 @@
 /**
  * Где аккаунт и как туда войти.
  *
- * Порядок тот же, что у нативной Искры: сначала адрес сервера, потом то, что сервер умеет.
+ * После выбора входа или регистрации узнаём, как сервер может продолжить этот сценарий.
  * Человеку не показываем ни слова «homeserver»: он вводит «где аккаунт» — `matrix.org`,
  * `@me:example.org` или полный адрес, — а мы находим сервер сами.
  */
@@ -16,18 +16,36 @@ export type SignInProblem =
   | 'unreachable'
   | 'unsupportedMethod'
   | 'badCredentials'
+  | 'noRegistration'
+  | 'registrationIncomplete'
+  | 'registrationClosed'
+  | 'registrationRejected'
+  | 'registrationCheck'
+  | 'nameTaken'
+  | 'codeRequired'
+  | 'invalidCode'
+  | 'accountCreated'
   | 'ssoIncomplete'
   | 'storageUnavailable';
+
+/** Что можно вернуть в форму при отмене в браузере. Ни кода, ни пароля. */
+export interface SignInRetry {
+  address: string;
+  creating: boolean;
+}
 
 /** Ошибка входа, уже разложенная по тому, что сказать человеку. */
 export class SignInError extends Error {
   constructor(
     readonly problem: SignInProblem,
-    options?: { cause?: unknown },
+    options?: { cause?: unknown; retry?: SignInRetry },
   ) {
     super(problem, options);
+    this.retry = options?.retry;
     this.name = 'SignInError';
   }
+
+  readonly retry: SignInRetry | undefined;
 
   /** Что на самом деле сломалось — для мелкой строки под сообщением. */
   get detail(): string {
@@ -98,6 +116,7 @@ export function parseAddress(input: string, allowShortDemo = false): ParsedAddre
   if (mxid) {
     username = mxid[1];
     text = mxid[2]!;
+    if (demoAvailable && text === DEMO_SERVER) return { baseUrl: DEMO_BASE_URL, demo: true, username };
   }
 
   if (/^https?:\/\//i.test(text)) {
@@ -171,8 +190,11 @@ export async function discoverServer(input: string, allowShortDemo = false): Pro
   if (oauth && !secureEndpoints(oauth)) oauth = undefined;
 
   let flows: string[];
+  let requiresBrowser = false;
   try {
-    flows = (await client.loginFlows()).flows.map((flow) => flow.type);
+    const { flows: offered } = await client.loginFlows();
+    requiresBrowser = offered.some((flow) => flow.type === 'm.login.sso' && 'oauth_aware_preferred' in flow && flow.oauth_aware_preferred === true);
+    flows = offered.map((flow) => flow.type);
   } catch {
     flows = [];
   }
@@ -183,7 +205,7 @@ export async function discoverServer(input: string, allowShortDemo = false): Pro
     ...(parsed.username ? { username: parsed.username } : {}),
     ...(oauth ? { oauth } : {}),
     sso: flows.includes('m.login.sso') && flows.includes('m.login.token'),
-    password: flows.includes('m.login.password'),
+    password: !requiresBrowser && flows.includes('m.login.password'),
     canRegister: !!oauth?.prompt_values_supported?.includes('create'),
   };
   if (!info.oauth && !info.sso && !info.password) throw new SignInError('unsupportedMethod');

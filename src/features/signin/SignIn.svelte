@@ -1,17 +1,3 @@
-<!--
-  Первое, что видит человек, — `SignInView` нативной Искры.
-
-  Спрашиваем не «homeserver URL», а где живёт аккаунт. Поле пустое: matrix.org больше не
-  подставляется сам — это делало выбор за всех, а из России он отвечает не всегда. Под полем —
-  «Далее», «Не знаете, какой сервер выбрать?» и мелкой ссылкой «Что такое Matrix?». Сервер
-  ответил — на том же месте две кнопки, «Войти» и «Создать аккаунт», и строка «Сервер: …» с
-  «Изменить».
-
-  «Войти» на сервере со своей страницей входа сразу уходит на неё. Форма с паролем — только
-  там, где без неё никак, или для того, кто попросил её тихой фразой. В нативной эта фраза
-  появляется, когда браузер закрыли на полпути; здесь страница уходит целиком и с отказом
-  возвращается уже к адресу, поэтому фраза стоит под двумя кнопками.
--->
 <script lang="ts">
   import { build, channel, otherChannelUrl, version, website } from '../app/channel';
   import { asset } from '../../design/asset';
@@ -20,8 +6,9 @@
   import QuietButton from '../../design/QuietButton.svelte';
   import TextField from '../../design/TextField.svelte';
   import ProblemPanel from '../../design/ProblemPanel.svelte';
-  import { discoverServer, SignInError, type ServerInfo, type SignInProblem } from '../../core/auth/server';
+  import { discoverServer, SignInError, type ServerInfo, type SignInProblem, type SignInRetry } from '../../core/auth/server';
   import { signInWithPassword, startOAuth, startSso } from '../../core/auth/signIn';
+  import { registerWithPassword } from '../../core/auth/registration';
   import { app, type Resume } from '../../core/session/app.svelte.ts';
   import { t, type TextKey } from '../../i18n/index.svelte.ts';
   import Icon from '../../design/Icon.svelte';
@@ -31,26 +18,41 @@
   import ServerPicker from './ServerPicker.svelte';
 
   interface Props {
-    problem?: SignInProblem | 'noRegistration';
+    problem?: SignInProblem;
+    retry?: SignInRetry | undefined;
     /** Что на самом деле сломалось — мелким текстом под сообщением. */
     detail?: string;
     ended?: boolean;
     /** Сервер попросил войти снова — этим человеком и с этим устройством. */
     resume?: Resume | undefined;
   }
-  let { problem: initialProblem, detail: initialDetail, ended = false, resume }: Props = $props();
+  let { problem: initialProblem, detail: initialDetail, ended = false, resume, retry }: Props = $props();
 
-  // Вход снова: сервер и имя уже известны — их не набирают заново.
+  // При возврате кнопкой браузера или по отмене восстанавливаем только адрес и выбор.
+  function returned(): SignInRetry | undefined {
+    const saved = history.state?.signInReturn;
+    if (!saved) return;
+    const rest = { ...history.state };
+    delete rest.signInReturn;
+    history.replaceState(rest, '');
+    if (typeof saved.address === 'string' && typeof saved.creating === 'boolean') return saved;
+  }
   // svelte-ignore state_referenced_locally
-  let address = $state(resume?.homeserverUrl ?? '');
+  const previous = retry ?? returned();
+  // svelte-ignore state_referenced_locally
+  let intent = $state<'signIn' | 'createAccount' | null>(resume ? 'signIn' : previous ? (previous.creating ? 'createAccount' : 'signIn') : null);
+  const creating = $derived(intent === 'createAccount');
+  // svelte-ignore state_referenced_locally
+  let address = $state(resume?.homeserverUrl ?? previous?.address ?? '');
   // svelte-ignore state_referenced_locally
   let username = $state(resume ? resume.userId.replace(/^@/, '').replace(/:.*$/, '') : '');
   let password = $state('');
+  let needsCode = $state(false);
+  let code = $state('');
   let server = $state<ServerInfo | null>(null);
-  /** Форма пароля: сервер другого входа не знает, или о ней попросили. */
   let usingPassword = $state(false);
   let busy = $state(false);
-  let pending = $state<'signIn' | 'createAccount' | null>(null);
+  let leaving = false;
   let pickingServer = $state(false);
   let readingAboutMatrix = $state(false);
   // Пропы — только начальное значение: дальше экран ведёт их сам.
@@ -61,106 +63,124 @@
   // svelte-ignore state_referenced_locally
   let showEnded = $state(ended);
 
-  const problemKey = (p: NonNullable<Props['problem']>): TextKey => `signIn.problem.${p}`;
+  const problemKey = (p: SignInProblem): TextKey => `signIn.problem.${p}`;
   const redirectWay = $derived(!!server && (!!server.oauth || server.sso));
-  /** Имя сервера, как его видно на экране: что ввели, без схемы и косой черты. */
-  const serverName = $derived(
-    address
-      .trim()
-      .replace(/^https?:\/\//i, '')
-      .replace(/\/+$/, ''),
-  );
+  const serverName = $derived(address.trim().replace(/^@[^:]+:/, '').replace(/^https?:\/\//i, '').replace(/\/+$/, ''));
+  const resumeDevice = $derived(resume && server?.baseUrl === resume.homeserverUrl ? resume.deviceId : undefined);
 
-  async function run(task: () => Promise<void>) {
-    busy = true;
+  function clearProblem() {
     problem = undefined;
     detail = undefined;
+  }
+
+  function clearCredentials() {
+    username = '';
+    password = '';
+    needsCode = false;
+    code = '';
+  }
+
+  async function run(task: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    clearProblem();
     showEnded = false;
     try {
       await task();
     } catch (error) {
       problem = error instanceof SignInError ? error.problem : 'unreachable';
-      detail = error instanceof SignInError && error.detail ? error.detail : undefined;
+      detail = error instanceof SignInError ? error.detail : undefined;
+      if (problem === 'codeRequired' || problem === 'invalidCode') needsCode = true;
+      if (problem === 'registrationCheck' || problem === 'registrationClosed') {
+        server = null;
+        usingPassword = false;
+        clearCredentials();
+      }
     } finally {
-      busy = false;
-      pending = null;
+      if (!leaving) busy = false;
     }
   }
 
-  function findServer(event: SubmitEvent) {
+  async function findServer(event?: SubmitEvent) {
+    event?.preventDefault();
+    if (!address.trim() || !intent) return;
+    await run(async () => {
+      if (creating && address.trim().startsWith('@')) throw new SignInError('notFound');
+      const found = await discoverServer(address, import.meta.env.DEV);
+      if (creating) {
+        if (found.oauth && found.canRegister) return toBrowser(found, true);
+        if (found.oauth || !found.password) throw new SignInError('noRegistration');
+      }
+      if (found.username) username = found.username;
+      server = found;
+      usingPassword = creating || (!found.oauth && !found.sso);
+    });
+  }
+
+  async function toBrowser(found: ServerInfo, create: boolean) {
+    const url = found.oauth ? await startOAuth(found, { create }) : startSso(found, resumeDevice);
+    history.replaceState({ ...history.state, signInReturn: { address: found.baseUrl, creating: create } }, '');
+    window.location.assign(url);
+    leaving = true;
+  }
+
+  function pageShown(event: PageTransitionEvent) {
+    // Кеш переходов возвращает и состояние кнопки перед уходом.
+    if (!event.persisted || !leaving) return;
+    leaving = false;
+    busy = false;
+    returned();
+  }
+
+  function submitCredentials(event: SubmitEvent) {
     event.preventDefault();
-    if (!address.trim()) return;
+    const found = server;
+    if (!found?.password || !username.trim() || !password || (needsCode && !code.trim())) return;
     void run(async () => {
-      server = await discoverServer(address, import.meta.env.DEV);
-      if (server.username) username = server.username;
-      usingPassword = false;
+      const registering = creating;
+      try {
+        if (registering) {
+          username = await registerWithPassword(found, username, password, code);
+          intent = 'signIn';
+          needsCode = false;
+        }
+        const account = await signInWithPassword(found, username, password, registering ? undefined : resumeDevice)
+          .catch((error: unknown) => {
+            if (registering) throw new SignInError('accountCreated');
+            throw error;
+          });
+        await app.signIn(account);
+      } finally {
+        password = '';
+        code = '';
+      }
     });
   }
 
-  function toBrowser(create: boolean) {
-    const s = server;
-    if (!s) return;
-    pending = create ? 'createAccount' : 'signIn';
-    void run(async () => {
-      const url = s.oauth ? await startOAuth(s, { create }) : startSso(s, create ? undefined : resumeDevice);
-      window.location.assign(url);
-      // Страница уходит; кнопка остаётся занятой, пока не ушла.
-      await new Promise(() => {});
-    });
-  }
-
-  function signIn() {
-    if (redirectWay) toBrowser(false);
-    else usingPassword = true;
-  }
-
-  function createAccount() {
-    if (!server?.canRegister) {
-      problem = 'noRegistration';
-      return;
-    }
-    toBrowser(true);
-  }
-
-  function submitPassword(event: SubmitEvent) {
-    event.preventDefault();
-    const s = server;
-    if (!s || !username.trim() || !password) return;
-    void run(async () => {
-      const account = await signInWithPassword(s, username, password, resumeDevice);
-      password = '';
-      await app.signIn(account);
-    });
-  }
-
-  /** Прежнее устройство — только тому же серверу: другому его ID ни о чём не говорит. */
-  const resumeDevice = $derived(resume && server?.baseUrl === resume.homeserverUrl ? resume.deviceId : undefined);
-
-  // Вход снова — сразу к кнопкам «Войти»: адрес сервера известен.
+  // Повторный вход в известный аккаунт пропускает выбор и адрес.
   // svelte-ignore state_referenced_locally
-  if (resume) {
-    void run(async () => {
-      server = await discoverServer(resume.homeserverUrl);
-      usingPassword = false;
-    });
-  }
+  if (resume) void findServer();
 
-  /** С формы — обратно к двум кнопкам: сервер тот же. */
   function back() {
+    if (busy) return;
+    clearProblem();
+    clearCredentials();
+    if (server && usingPassword && !creating && redirectWay) {
+      username = server.username ?? '';
+    } else if (server) {
+      server = null;
+    } else {
+      intent = null;
+    }
     usingPassword = false;
-    problem = undefined;
-    password = '';
-  }
-
-  /** К адресу, чтобы его поменять. Введённое остаётся — его поправят, а не наберут снова. */
-  function startOver() {
-    server = null;
-    usingPassword = false;
-    problem = undefined;
-    username = '';
-    password = '';
   }
 </script>
+
+<svelte:window onpageshow={pageShown} />
+
+{#snippet aboutMatrixButton()}
+  <button type="button" class="small-link" disabled={busy} onclick={() => (readingAboutMatrix = true)}>{t('signIn.whatIsMatrix')}</button>
+{/snippet}
 
 <main class="sign-in">
   <!-- Язык — до всего остального: человеку, которому браузер подсунул чужой, иначе не прочесть
@@ -179,83 +199,83 @@
     <Icon name="down" />
   </label>
   <div class="content">
-    {#if server && usingPassword}
-      <form class="step" onsubmit={submitPassword}>
-        <div class="back"><QuietButton disabled={busy} onclick={back}>{t('signIn.back')}</QuietButton></div>
-        <h1 class="form-title">{t('signIn.signInTo', { name: serverName })}</h1>
-        <p class="secondary">{t('signIn.passwordHelp')}</p>
-        {#if resume}
-          <ProblemPanel title={t('session.ended.title')} message={t('session.signInAgain.message', { user: resume.userId })} />
+    {#if !intent}
+      <header>
+        <img src={asset('icons/icon.svg')} alt="" width="56" height="56" />
+        <h1>{t('signIn.title')}</h1>
+        <p class="secondary">{t('signIn.tagline')}</p>
+      </header>
+    {/if}
+    {#if resume && intent === 'signIn'}
+      <ProblemPanel title={t('session.ended.title')} message={t('session.signInAgain.message', { user: resume.userId })} />
+    {:else if showEnded}
+      <ProblemPanel title={t('session.ended.title')} message={t('session.ended.message')} />
+    {/if}
+    {#if intent}
+      <div class="back"><QuietButton disabled={busy} onclick={back}>{t('signIn.back')}</QuietButton></div>
+    {/if}
+    {#if !intent}
+      <div class="step">
+        {#if problem}<ProblemPanel message={t(problemKey(problem))} {detail} />{/if}
+        <PrimaryButton wide onclick={() => { clearProblem(); intent = 'signIn'; }}>{t('signIn.signIn')}</PrimaryButton>
+        <PlainButton onclick={() => { clearProblem(); intent = 'createAccount'; }}>{t('signIn.createAccount')}</PlainButton>
+        {@render aboutMatrixButton()}
+      </div>
+    {:else if !server}
+      <form class="step" onsubmit={findServer}>
+        <h1>{t(creating ? 'signIn.whereToRegister' : 'signIn.whereIsAccount')}</h1>
+        <p class="secondary">{t(creating ? 'signIn.registrationHelp' : 'signIn.addressHelp')}</p>
+        <TextField
+          bind:value={address}
+          label={t(creating ? 'signIn.serverAddress' : 'signIn.addressLabel')}
+          placeholder={t('signIn.addressPlaceholder')}
+          inputmode={creating ? 'url' : 'email'}
+          autocomplete="url"
+          autofocus
+          disabled={busy}
+          invalid={!!problem}
+          oninput={clearProblem}
+        />
+        {#if problem}<ProblemPanel message={t(problemKey(problem))} {detail} />{/if}
+        <PrimaryButton type="submit" wide {busy} disabled={!address.trim()}>{t('signIn.next')}</PrimaryButton>
+        {#if creating}
+          <PlainButton disabled={busy} onclick={() => (pickingServer = true)}>{t('signIn.chooseServer')}</PlainButton>
+          {@render aboutMatrixButton()}
         {/if}
+      </form>
+    {:else if usingPassword}
+      <form class="step" onsubmit={submitCredentials}>
+        <h1>{t(creating ? 'signIn.registerOn' : 'signIn.signInTo', { name: serverName })}</h1>
+        {#if !creating}<p class="secondary">{t('signIn.passwordHelp')}</p>{/if}
         <TextField bind:value={username} label={t('signIn.username')} showLabel autocomplete="username" autofocus disabled={busy} />
         <TextField
           bind:value={password}
           label={t('signIn.password')}
           showLabel
           type="password"
-          autocomplete="current-password"
+          autocomplete={creating ? 'new-password' : 'current-password'}
           disabled={busy}
           invalid={problem === 'badCredentials'}
         />
-        <PrimaryButton type="submit" wide {busy} disabled={!username.trim() || !password}>
-          {redirectWay ? t('signIn.signInWithPassword') : t('signIn.signIn')}
-        </PrimaryButton>
-        {#if problem}
-          <ProblemPanel message={t(problemKey(problem))} {detail} />
+        {#if needsCode}
+          <TextField bind:value={code} label={t('signIn.registrationCode')} type="password" showLabel autocomplete="one-time-code" disabled={busy} />
         {/if}
+        {#if problem}<ProblemPanel message={t(problemKey(problem))} {detail} />{/if}
+        <PrimaryButton type="submit" wide {busy} disabled={!username.trim() || !password || (needsCode && !code.trim())}>
+          {t(creating ? 'signIn.createAccount' : 'signIn.signIn')}
+        </PrimaryButton>
       </form>
     {:else}
-      <header>
-        <img src={asset('icons/icon.svg')} alt="" width="56" height="56" />
-        <h1>{t('signIn.title')}</h1>
-        <p class="secondary">{t('signIn.tagline')}</p>
-      </header>
-
-      {#if resume}
-        <ProblemPanel title={t('session.ended.title')} message={t('session.signInAgain.message', { user: resume.userId })} />
-      {:else if showEnded}
-        <ProblemPanel title={t('session.ended.title')} message={t('session.ended.message')} />
-      {/if}
-
-      {#if !server}
-        <form class="step" onsubmit={findServer}>
-          <h2>{t('signIn.whereIsAccount')}</h2>
-          <p class="secondary">{t('signIn.whereIsAccountHelp')}</p>
-          <TextField
-            bind:value={address}
-            label={t('signIn.addressLabel')}
-            placeholder={t('signIn.addressPlaceholder')}
-            inputmode="url"
-            autocomplete="url"
-            autofocus
-            disabled={busy}
-            invalid={!!problem}
-          />
-          {#if problem}
-            <ProblemPanel message={t(problemKey(problem))} {detail} />
-          {/if}
-          <PrimaryButton type="submit" wide {busy} disabled={!address.trim()}>{t('signIn.next')}</PrimaryButton>
-          <PlainButton disabled={busy} onclick={() => (pickingServer = true)}>{t('signIn.chooseServer')}</PlainButton>
-          <button type="button" class="small-link" onclick={() => (readingAboutMatrix = true)}>{t('signIn.whatIsMatrix')}</button>
-        </form>
-      {:else}
-        <div class="step">
-          {#if problem}
-            <ProblemPanel message={t(problemKey(problem))} {detail} />
-          {/if}
-          <PrimaryButton wide busy={pending === 'signIn'} disabled={busy} onclick={signIn}>{t('signIn.signIn')}</PrimaryButton>
-          <PlainButton busy={pending === 'createAccount'} disabled={busy} onclick={createAccount}>{t('signIn.createAccount')}</PlainButton>
-          {#if redirectWay && server.password}
-            <button type="button" class="small-link" disabled={busy} onclick={() => (usingPassword = true)}>
-              {t('signIn.usePasswordInstead')}
-            </button>
-          {/if}
-          <p class="server">
-            <span class="secondary">{t('signIn.server', { name: serverName })}</span>
-            <button type="button" class="change" disabled={busy} onclick={startOver}>{t('signIn.changeServer')}</button>
-          </p>
-        </div>
-      {/if}
+      {@const found = server}
+      <div class="step">
+        <h1>{t('signIn.signInTo', { name: serverName })}</h1>
+        <p class="secondary">{t('signIn.browserHelp')}</p>
+        {#if problem}<ProblemPanel message={t(problemKey(problem))} {detail} />{/if}
+        <PrimaryButton wide {busy} onclick={() => void run(() => toBrowser(found, false))}>{t('signIn.signIn')}</PrimaryButton>
+        {#if found.password}
+          <PlainButton disabled={busy} onclick={() => { clearProblem(); usingPassword = true; }}>{t('signIn.usePasswordInstead')}</PlainButton>
+        {/if}
+      </div>
     {/if}
   </div>
   <!-- Какая это сборка, ссылка на другую (с ночной на стабильную, со стабильной на ночную)
@@ -271,6 +291,7 @@
 <ServerPicker
   open={pickingServer}
   onpick={(picked) => {
+    clearProblem();
     address = picked;
     pickingServer = false;
   }}
@@ -360,11 +381,7 @@
     margin: 0;
     font-size: var(--font-size-large-title);
     text-wrap: balance;
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--font-size-body);
-    font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .step {
     display: flex;
@@ -378,8 +395,7 @@
     margin: 0;
     color: var(--color-text-secondary);
   }
-  .small-link,
-  .change {
+  .small-link {
     padding: var(--space-tight);
     border: none;
     background: transparent;
@@ -392,24 +408,9 @@
     margin-block-start: var(--space-close);
     color: var(--color-text-secondary);
   }
-  .small-link:disabled,
-  .change:disabled {
+  .small-link:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  .server {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: baseline;
-    gap: var(--space-tight);
-    margin: 0;
-    margin-block-start: var(--space-close);
-    font-size: var(--font-size-caption);
-  }
-  .change {
-    padding: 0;
-    color: var(--accent);
   }
   .build {
     display: flex;

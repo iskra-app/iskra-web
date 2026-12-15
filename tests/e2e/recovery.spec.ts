@@ -13,7 +13,7 @@ test('новый аккаунт → код → выход → вход новы�
   await expect(page.getByRole('button', { name: 'Старая переписка заблокирована' })).toBeHidden();
 
   await signOut(page);
-  await expect(page.getByRole('heading', { name: 'Где ваш аккаунт?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Создать аккаунт' })).toBeVisible();
 
   await enterDemoCredentials(page);
   await expect(page.getByRole('heading', { name: 'Разблокируйте переписку' })).toBeVisible({ timeout: 30_000 });
@@ -41,7 +41,7 @@ test('новый аккаунт → код → выход → вход новы�
 test('ни кода, ни другого устройства: пароль — и новый код взамен', async ({ page }) => {
   await signInToDemo(page);
   await signOut(page);
-  await expect(page.getByRole('heading', { name: 'Где ваш аккаунт?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Создать аккаунт' })).toBeVisible();
 
   await enterDemoCredentials(page);
   await page.getByRole('button', { name: 'Нет ни того, ни другого' }).click({ timeout: 30_000 });

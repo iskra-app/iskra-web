@@ -29,6 +29,7 @@ type Pending =
   | { kind: 'sso'; baseUrl: string; deviceId?: string }
   | {
       kind: 'oauth';
+      create?: boolean;
       baseUrl: string;
       state: string;
       clientId: string;
@@ -74,8 +75,13 @@ function takePending(callback: AuthCallback): Pending | null {
   } catch {
     pending = null;
   }
-  const foreign = pending?.kind === 'oauth' && callback.kind !== 'sso' && callback.state !== pending.state;
-  if (!foreign) sessionStorage.removeItem(PENDING_KEY);
+  if (!pending) return null;
+  if (pending.kind === 'oauth') {
+    if (callback.kind === 'sso' || callback.state !== pending.state) return null;
+  } else if (callback.kind !== 'sso') {
+    return null;
+  }
+  sessionStorage.removeItem(PENDING_KEY);
   return pending;
 }
 
@@ -164,6 +170,7 @@ function rememberClientId(issuer: string, redirect: string, clientId: string): v
 export async function startOAuth(server: ServerInfo, options: { create?: boolean } = {}): Promise<string> {
   const metadata = server.oauth;
   if (!metadata) throw new SignInError('unsupportedMethod');
+  if (options.create && !server.canRegister) throw new SignInError('noRegistration');
   const redirect = redirectUri();
   const logger = quietLogger();
 
@@ -185,6 +192,7 @@ export async function startOAuth(server: ServerInfo, options: { create?: boolean
   const url = await oauth.generateAuthorizationCodeGrantUrl(state, 'fragment', options.create ? 'create' : undefined);
   savePending({
     kind: 'oauth',
+    create: !!options.create,
     baseUrl: server.baseUrl,
     state,
     clientId,
@@ -203,6 +211,11 @@ export async function completeSignIn(callback: AuthCallback): Promise<NewAccount
   const pending = takePending(callback);
   if (!pending) throw new SignInError('ssoIncomplete');
 
+  const creating = pending.kind === 'oauth' && !!pending.create;
+  const incomplete = (cause?: unknown) => new SignInError(creating ? 'registrationIncomplete' : 'ssoIncomplete', {
+    cause, retry: { address: pending.baseUrl, creating },
+  });
+
   if (callback.kind === 'sso' && pending.kind === 'sso') {
     const client = createClient({ baseUrl: pending.baseUrl, logger: quietLogger() });
     try {
@@ -220,13 +233,11 @@ export async function completeSignIn(callback: AuthCallback): Promise<NewAccount
         ...(login.refresh_token ? { refreshToken: login.refresh_token } : {}),
       };
     } catch (error) {
-      throw new SignInError('ssoIncomplete', { cause: error });
+      throw incomplete(error);
     }
   }
 
   if (callback.kind === 'oauth' && pending.kind === 'oauth') {
-    // `state` не совпал — это не наш возврат (или подделка). Код не трогаем.
-    if (callback.state !== pending.state) throw new SignInError('ssoIncomplete');
     const logger = quietLogger();
     const oauth = new OAuth2(
       pending.metadata,
@@ -256,11 +267,11 @@ export async function completeSignIn(callback: AuthCallback): Promise<NewAccount
         },
       };
     } catch (error) {
-      throw new SignInError('ssoIncomplete', { cause: error });
+      throw incomplete(error);
     }
   }
 
-  throw new SignInError('ssoIncomplete');
+  throw incomplete();
 }
 
 /** Как устройство называется в списке сеансов: «Iskra Web — Chrome на Windows». */
